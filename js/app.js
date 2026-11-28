@@ -48,11 +48,11 @@
   // Reader DOM
   const backShelfBtn = document.getElementById('back-shelf-btn');
   const readerBookTitle = document.getElementById('reader-book-title');
+  const readerMenuBtn = document.getElementById('reader-menu-btn');
+  const readerScroll = document.getElementById('reader-scroll');
   const readerSyncBadge = document.getElementById('reader-sync-badge');
-  const langModeBtn = document.getElementById('lang-mode-btn');
   const addBookmarkBtn = document.getElementById('add-bookmark-btn');
   const tocBtn = document.getElementById('toc-btn');
-  const appearanceBtn = document.getElementById('appearance-btn');
   const readingProgressFill = document.getElementById('reading-progress-fill');
   const chapterHeading = document.getElementById('chapter-heading');
   const chapterBody = document.getElementById('chapter-body');
@@ -82,8 +82,8 @@
   const drawerContent = document.getElementById('drawer-content');
   const segTabs = Array.from(document.querySelectorAll('.seg-tab'));
 
-  const appearanceModal = document.getElementById('appearance-modal');
-  const closeAppearanceBtn = document.getElementById('close-appearance-modal');
+  const readerMenuModal = document.getElementById('reader-menu-modal');
+  const closeReaderMenuBtn = document.getElementById('close-reader-menu');
   const langSettingRow = document.getElementById('lang-setting-row');
   const langPills = Array.from(document.querySelectorAll('[data-set-lang]'));
   const fontDecBtn = document.getElementById('font-dec-btn');
@@ -158,18 +158,18 @@
   }
 
   function getScrollPercent() {
-    const doc = document.documentElement;
-    const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
-    const pct = (window.scrollY / maxScroll) * 100;
+    const maxScroll = Math.max(1, readerScroll.scrollHeight - readerScroll.clientHeight);
+    const pct = (readerScroll.scrollTop / maxScroll) * 100;
     return Math.max(0, Math.min(100, pct));
   }
 
   function getCurrentVisibleExcerpt() {
     if (state.selectedParagraphText) return state.selectedParagraphText;
-    const paras = Array.from(chapterBody.querySelectorAll('p'));
+    const containerRect = readerScroll.getBoundingClientRect();
+    const paras = Array.from(chapterBody.querySelectorAll('.bilingual-zh, p'));
     for (const p of paras) {
       const rect = p.getBoundingClientRect();
-      if (rect.bottom > 80 && rect.top < window.innerHeight * 0.7) {
+      if (rect.bottom > containerRect.top + 20 && rect.top < containerRect.bottom * 0.7) {
         return p.textContent.trim().slice(0, 140);
       }
     }
@@ -381,6 +381,7 @@
     state.activeBook = book;
     readerBookTitle.textContent = book.title;
     readerSyncBadge.textContent = '加载章节中…';
+    document.body.style.overflow = 'hidden';
     shelfView.classList.add('hidden');
     readerView.classList.remove('hidden');
 
@@ -410,10 +411,8 @@
   }
 
   function updateLangControls(isBilingual) {
-    langModeBtn.classList.toggle('hidden', !isBilingual);
     langSettingRow.classList.toggle('hidden', !isBilingual);
     if (isBilingual) {
-      langModeBtn.textContent = LANG_LABELS[state.langMode] || '中文';
       langPills.forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.setLang === state.langMode);
       });
@@ -490,9 +489,9 @@
 
     state.isRestoringScroll = true;
     requestAnimationFrame(() => {
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const maxScroll = Math.max(0, readerScroll.scrollHeight - readerScroll.clientHeight);
       const targetY = Math.round((Math.max(0, Math.min(100, scrollPct)) / 100) * maxScroll);
-      window.scrollTo({ top: targetY, behavior: 'instant' });
+      readerScroll.scrollTop = targetY;
       readingProgressFill.style.width = `${Math.round(scrollPct)}%`;
       setTimeout(() => {
         state.isRestoringScroll = false;
@@ -546,8 +545,10 @@
       await saveCurrentProgress(false);
     }
     state.activeBook = null;
+    readerMenuModal.classList.add('hidden');
     readerView.classList.add('hidden');
     shelfView.classList.remove('hidden');
+    document.body.style.overflow = '';
     renderShelf();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -749,25 +750,26 @@
     block.classList.add('quoted-flash');
     const zhEl = block.classList.contains('bilingual-block') ? block.querySelector('.bilingual-zh') : block;
     state.selectedParagraphText = (zhEl || block).textContent.trim().slice(0, 140);
-    showToast('已选中该段，点右上角 🔖 可摘录存书签');
+    showToast('已选中该段，点右上角 ☰ 可存云端书签');
   });
 
-  langModeBtn.addEventListener('click', () => {
-    const idx = LANG_CYCLE.indexOf(state.langMode);
-    const next = LANG_CYCLE[(idx + 1) % LANG_CYCLE.length];
-    setLangMode(next);
-  });
+  readerMenuBtn.addEventListener('click', () => readerMenuModal.classList.remove('hidden'));
+  closeReaderMenuBtn.addEventListener('click', () => readerMenuModal.classList.add('hidden'));
 
   langPills.forEach((btn) => {
     btn.addEventListener('click', () => setLangMode(btn.dataset.setLang));
   });
 
-  addBookmarkBtn.addEventListener('click', openBookmarkModal);
+  addBookmarkBtn.addEventListener('click', () => {
+    readerMenuModal.classList.add('hidden');
+    openBookmarkModal();
+  });
   closeBmModalBtn.addEventListener('click', () => bookmarkModal.classList.add('hidden'));
   cancelBmBtn.addEventListener('click', () => bookmarkModal.classList.add('hidden'));
   saveBmBtn.addEventListener('click', handleSaveBookmark);
 
   tocBtn.addEventListener('click', () => {
+    readerMenuModal.classList.add('hidden');
     renderDrawerContent();
     tocModal.classList.remove('hidden');
   });
@@ -778,9 +780,6 @@
       renderDrawerContent();
     });
   });
-
-  appearanceBtn.addEventListener('click', () => appearanceModal.classList.remove('hidden'));
-  closeAppearanceBtn.addEventListener('click', () => appearanceModal.classList.add('hidden'));
 
   fontDecBtn.addEventListener('click', () => {
     if (!state.reader) return;
@@ -965,7 +964,7 @@
   });
 
   // Close modals on backdrop click
-  [userModal, bookmarkModal, tocModal, appearanceModal, uploadModal].forEach((modal) => {
+  [userModal, bookmarkModal, tocModal, readerMenuModal, uploadModal].forEach((modal) => {
     modal.addEventListener('click', (e) => {
       if (e.target === modal) {
         if (modal === userModal && !state.reader) return;
@@ -974,7 +973,7 @@
     });
   });
 
-  window.addEventListener('scroll', scheduleProgressSave, { passive: true });
+  readerScroll.addEventListener('scroll', scheduleProgressSave, { passive: true });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && state.activeBook) {
