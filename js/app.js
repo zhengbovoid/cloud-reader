@@ -397,7 +397,7 @@
 
       renderChapter(chIndex, scrollPct);
       readerSyncBadge.textContent = savedProg && targetChapter === null
-        ? `已恢复云端进度（第${chIndex}章 · ${Math.round(scrollPct)}%）`
+        ? `已恢复 · 第${chIndex}章 ${Math.round(scrollPct)}%`
         : '云端同步已开启';
     } catch (err) {
       showToast(`章节加载失败：${err.message}`);
@@ -513,7 +513,7 @@
       updated_at: new Date().toISOString()
     });
 
-    readerSyncBadge.textContent = '正在同步进度到云端…';
+    readerSyncBadge.textContent = '同步中…';
     try {
       await DB.saveProgress(
         {
@@ -524,9 +524,9 @@
         },
         keepalive
       );
-      readerSyncBadge.textContent = `✓ 已同步云端（第${chapterIndex}章 · ${Math.round(scrollPct)}%）`;
+      readerSyncBadge.textContent = `✓ 第${chapterIndex}章 · ${Math.round(scrollPct)}%`;
     } catch {
-      readerSyncBadge.textContent = '⚠ 进度同步失败，稍后重试';
+      readerSyncBadge.textContent = '⚠ 同步失败';
     }
   }
 
@@ -985,9 +985,28 @@
   });
 
   // ==================== Bootstrap ====================
+  let swReg = null;
+  let swReloading = false;
+
   async function init() {
     if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (swReloading) return;
+        swReloading = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker
+        .register('./sw.js')
+        .then((reg) => {
+          swReg = reg;
+          reg.update().catch(() => {});
+        })
+        .catch(() => {});
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && swReg) {
+          swReg.update().catch(() => {});
+        }
+      });
     }
 
     try {

@@ -417,53 +417,66 @@ body {
 
 /* ==================== Reader View ==================== */
 .reader-topbar {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
+  height: calc(56px + var(--safe-top));
   z-index: 30;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: calc(10px + var(--safe-top)) 12px 10px;
+  padding: var(--safe-top) 10px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
 }
 
 .reader-title-wrap {
   min-width: 0;
   text-align: center;
   flex: 1;
+  overflow: hidden;
 }
 
 .reader-book-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .reader-sync-badge {
-  font-size: 11px;
+  font-size: 10.5px;
+  line-height: 1.25;
   color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .reader-top-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .reader-icon-btn {
   border: 1px solid var(--border);
   background: var(--surface-alt);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 6px 10px;
-  border-radius: 10px;
+  padding: 5px 8px;
+  border-radius: 9px;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .reader-icon-btn.accent {
@@ -514,11 +527,15 @@ body {
 }
 
 .reading-progress-track {
-  position: sticky;
-  top: calc(54px + var(--safe-top));
-  z-index: 25;
+  position: fixed;
+  top: calc(56px + var(--safe-top));
+  left: 0;
+  right: 0;
+  z-index: 29;
   height: 3px;
   background: var(--surface-alt);
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
 }
 
 .reading-progress-fill {
@@ -531,7 +548,7 @@ body {
 .reader-article {
   max-width: 660px;
   margin: 0 auto;
-  padding: 24px 20px calc(54px + var(--safe-bottom));
+  padding: calc(78px + var(--safe-top)) 20px calc(54px + var(--safe-bottom));
 }
 
 .chapter-heading {
