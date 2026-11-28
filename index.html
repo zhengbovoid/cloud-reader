@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2C241E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="云端书屋" />
+  <meta name="description" content="多用户云端同步阅读器：跨设备自动保存阅读进度、书签与笔记（由 Supabase + GitHub Pages 驱动）。" />
+  <title>云端书屋 · Cloud Reader</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body data-theme="paper">
+  <!-- ==================== Bookshelf View ==================== -->
+  <div id="shelf-view" class="app-view">
+    <header class="shelf-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">书</span>
+          <div>
+            <h1>云端书屋</h1>
+            <div id="sync-status" class="sync-status">
+              <span class="status-dot"></span>
+              <span id="sync-status-text">连接 Supabase 中…</span>
+            </div>
+          </div>
+        </div>
+        <button id="user-pill-btn" class="user-pill" type="button" aria-label="切换读者">
+          <span id="user-avatar" class="avatar-dot">?</span>
+          <span id="user-name-label">选择昵称</span>
+          <span class="caret">▾</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="shelf-main">
+      <!-- Quick action / status banner -->
+      <div class="toolbar-row">
+        <div class="section-heading">
+          <h2>云端书架</h2>
+          <span id="book-count-meta" class="muted-text">加载中…</span>
+        </div>
+        <button id="refresh-cloud-btn" class="ghost-btn" type="button">↻ 同步云端</button>
+      </div>
+
+      <!-- Books Grid -->
+      <section id="books-grid" class="books-grid" aria-live="polite"></section>
+
+      <!-- All My Bookmarks Section -->
+      <div class="toolbar-row" style="margin-top: 24px;">
+        <div class="section-heading">
+          <h2>我的云端书签</h2>
+          <span id="bookmark-count-meta" class="muted-text">0 条</span>
+        </div>
+      </div>
+      <section id="all-bookmarks-list" class="bookmarks-list"></section>
+
+      <footer class="shelf-footer">
+        由 <strong>GitHub Pages</strong> + <strong>Supabase Postgres &amp; RLS</strong> 驱动 · 不同设备输入相同昵称即可实时同步
+      </footer>
+    </main>
+  </div>
+
+  <!-- ==================== Reader View ==================== -->
+  <div id="reader-view" class="app-view hidden">
+    <header class="reader-topbar">
+      <button id="back-shelf-btn" class="reader-icon-btn" type="button" aria-label="返回书架">← 书架</button>
+      <div class="reader-title-wrap">
+        <div id="reader-book-title" class="reader-book-title"></div>
+        <div id="reader-sync-badge" class="reader-sync-badge">云端同步就绪</div>
+      </div>
+      <div class="reader-top-actions">
+        <button id="add-bookmark-btn" class="reader-icon-btn accent" type="button" title="添加书签">🔖</button>
+        <button id="toc-btn" class="reader-icon-btn" type="button" title="目录与书签">目录</button>
+        <button id="appearance-btn" class="reader-icon-btn" type="button" title="字号与主题">Aa</button>
+      </div>
+    </header>
+
+    <div class="reading-progress-track">
+      <div id="reading-progress-fill" class="reading-progress-fill"></div>
+    </div>
+
+    <article id="reader-article" class="reader-article">
+      <h2 id="chapter-heading" class="chapter-heading"></h2>
+      <div id="chapter-body" class="chapter-body"></div>
+      <div class="chapter-nav">
+        <button id="prev-chapter-btn" class="nav-chapter-btn" type="button">← 上一章</button>
+        <span id="chapter-indicator" class="chapter-indicator">1 / 5</span>
+        <button id="next-chapter-btn" class="nav-chapter-btn primary" type="button">下一章 →</button>
+      </div>
+    </article>
+  </div>
+
+  <!-- ==================== Modals ==================== -->
+  <!-- 1. User Switcher Modal -->
+  <div id="user-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="user-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="user-modal-title">选择或输入你的读者昵称</h3>
+        <button id="close-user-modal" class="close-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <p class="modal-desc">无需邮箱密码——在电脑和手机上输入<strong>同一个昵称</strong>即可同步你的进度、书签和主题；换一个昵称则完全隔离。</p>
+      <form id="nickname-form" class="nickname-form">
+        <input id="nickname-input" class="text-input" type="text" maxlength="24" autocomplete="off" placeholder="输入昵称，例如：小明、小红、Alex" required />
+        <button class="primary-btn" type="submit">进入书架</button>
+      </form>
+      <div id="existing-readers-wrap" class="existing-readers-wrap hidden">
+        <div class="sub-label">快速切换已有云端读者（点一下即可体验多用户隔离）：</div>
+        <div id="existing-readers-list" class="reader-chips"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Add Bookmark Modal -->
+  <div id="bookmark-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bm-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="bm-modal-title">添加云端书签</h3>
+        <button id="close-bm-modal" class="close-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div id="bm-location-meta" class="bm-location-meta"></div>
+      <label class="field-label" for="bm-excerpt-input">摘录片段</label>
+      <textarea id="bm-excerpt-input" class="textarea-input" rows="3" maxlength="280"></textarea>
+      <label class="field-label" for="bm-note-input">批注 / 心得（可选）</label>
+      <input id="bm-note-input" class="text-input" type="text" maxlength="500" placeholder="写一句阅读想法…" />
+      <div class="modal-footer-btns">
+        <button id="cancel-bm-btn" class="secondary-btn" type="button">取消</button>
+        <button id="save-bm-btn" class="primary-btn" type="button">保存到 Supabase</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. TOC & Bookmarks Drawer -->
+  <div id="toc-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="toc-modal-title">
+    <div class="drawer-sheet">
+      <div class="modal-head">
+        <h3 id="toc-modal-title">目录与本书书签</h3>
+        <button id="close-toc-modal" class="close-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="segmented-tabs">
+        <button class="seg-tab active" data-drawer-tab="chapters" type="button">章节目录</button>
+        <button class="seg-tab" data-drawer-tab="bookmarks" type="button">本书书签 (<span id="drawer-bm-count">0</span>)</button>
+      </div>
+      <div id="drawer-content" class="drawer-content"></div>
+    </div>
+  </div>
+
+  <!-- 4. Appearance Sheet -->
+  <div id="appearance-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="app-modal-title">
+    <div class="drawer-sheet compact">
+      <div class="modal-head">
+        <h3 id="app-modal-title">阅读外观（自动同步云端）</h3>
+        <button id="close-appearance-modal" class="close-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">字体大小</span>
+        <div class="font-controls">
+          <button id="font-dec-btn" class="font-btn" type="button">A-</button>
+          <span id="font-size-val" class="font-size-val">18px</span>
+          <button id="font-inc-btn" class="font-btn" type="button">A+</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">纸张主题</span>
+        <div class="theme-pills">
+          <button class="theme-pill" data-set-theme="paper" type="button">素纸</button>
+          <button class="theme-pill" data-set-theme="sepia" type="button">护眼</button>
+          <button class="theme-pill" data-set-theme="night" type="button">夜间</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./js/supabase-api.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

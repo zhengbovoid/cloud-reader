@@ -1,0 +1,19 @@
+{
+  "name": "云端书屋 · Cloud Reader",
+  "short_name": "云端书屋",
+  "description": "多用户云端同步阅读器，支持跨设备保存阅读进度、书签与阅读偏好（Supabase + GitHub Pages）",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#2C241E",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
