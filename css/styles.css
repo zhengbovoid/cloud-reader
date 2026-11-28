@@ -472,6 +472,47 @@ body {
   color: var(--accent);
 }
 
+.reader-icon-btn.lang-pill {
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.bilingual-block {
+  margin: 0 0 1.35em;
+  padding: 6px 8px 6px 12px;
+  border-left: 2.5px solid var(--border);
+  border-radius: 6px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.bilingual-block.quoted-flash {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.bilingual-zh {
+  margin: 0 0 0.42em;
+  color: var(--ink);
+}
+
+.bilingual-en {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: calc(var(--reader-font-size) * 0.84);
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.chapter-subtitle-en {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  margin: -14px 0 22px;
+}
+
 .reading-progress-track {
   position: sticky;
   top: calc(54px + var(--safe-top));

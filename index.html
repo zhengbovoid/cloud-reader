@@ -77,6 +77,7 @@
         <div id="reader-sync-badge" class="reader-sync-badge">云端同步就绪</div>
       </div>
       <div class="reader-top-actions">
+        <button id="lang-mode-btn" class="reader-icon-btn lang-pill hidden" type="button" title="切换中文/双语/英文">中文</button>
         <button id="add-bookmark-btn" class="reader-icon-btn accent" type="button" title="添加书签">🔖</button>
         <button id="toc-btn" class="reader-icon-btn" type="button" title="目录与书签">目录</button>
         <button id="appearance-btn" class="reader-icon-btn" type="button" title="字号与主题">Aa</button>
@@ -158,6 +159,14 @@
       <div class="modal-head">
         <h3 id="app-modal-title">阅读外观（自动同步云端）</h3>
         <button id="close-appearance-modal" class="close-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div id="lang-setting-row" class="setting-row hidden">
+        <span class="setting-label">阅读语言</span>
+        <div class="theme-pills">
+          <button class="theme-pill" data-set-lang="zh" type="button">中文</button>
+          <button class="theme-pill" data-set-lang="bilingual" type="button">双语</button>
+          <button class="theme-pill" data-set-lang="en" type="button">英文</button>
+        </div>
       </div>
       <div class="setting-row">
         <span class="setting-label">字体大小</span>

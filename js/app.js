@@ -1,6 +1,9 @@
 (function () {
   const DB = window.CLOUD_DB;
   const STORAGE_NICK = 'cloud_reader_nickname_v1';
+  const STORAGE_LANG = 'cloud_reader_lang_mode_v1';
+  const LANG_LABELS = { zh: '中文', bilingual: '双语', en: 'EN' };
+  const LANG_CYCLE = ['zh', 'bilingual', 'en'];
   const AVATAR_COLORS = ['#A63226', '#1F5499', '#1E7A48', '#7C5324', '#6D3591', '#2B6E7D'];
 
   const state = {
@@ -12,11 +15,21 @@
     bookmarks: [], // all bookmarks for current reader
     activeBook: null,
     activeChapterIndex: 1,
+    langMode: loadLangMode(), // 'zh' | 'bilingual' | 'en'
     drawerTab: 'chapters',
     selectedParagraphText: '',
     isRestoringScroll: false,
     parsedUploadChapters: null
   };
+
+  function loadLangMode() {
+    try {
+      const v = localStorage.getItem(STORAGE_LANG);
+      return ['zh', 'bilingual', 'en'].includes(v) ? v : 'zh';
+    } catch {
+      return 'zh';
+    }
+  }
 
   // DOM references
   const shelfView = document.getElementById('shelf-view');
@@ -36,6 +49,7 @@
   const backShelfBtn = document.getElementById('back-shelf-btn');
   const readerBookTitle = document.getElementById('reader-book-title');
   const readerSyncBadge = document.getElementById('reader-sync-badge');
+  const langModeBtn = document.getElementById('lang-mode-btn');
   const addBookmarkBtn = document.getElementById('add-bookmark-btn');
   const tocBtn = document.getElementById('toc-btn');
   const appearanceBtn = document.getElementById('appearance-btn');
@@ -70,6 +84,8 @@
 
   const appearanceModal = document.getElementById('appearance-modal');
   const closeAppearanceBtn = document.getElementById('close-appearance-modal');
+  const langSettingRow = document.getElementById('lang-setting-row');
+  const langPills = Array.from(document.querySelectorAll('[data-set-lang]'));
   const fontDecBtn = document.getElementById('font-dec-btn');
   const fontIncBtn = document.getElementById('font-inc-btn');
   const fontSizeVal = document.getElementById('font-size-val');
@@ -389,6 +405,38 @@
     }
   }
 
+  function isChapterBilingual(chapter) {
+    return Boolean(chapter && (Array.isArray(chapter.pairs) && chapter.pairs.length > 0 || chapter.content_en));
+  }
+
+  function updateLangControls(isBilingual) {
+    langModeBtn.classList.toggle('hidden', !isBilingual);
+    langSettingRow.classList.toggle('hidden', !isBilingual);
+    if (isBilingual) {
+      langModeBtn.textContent = LANG_LABELS[state.langMode] || '中文';
+      langPills.forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.setLang === state.langMode);
+      });
+    }
+  }
+
+  function setLangMode(mode) {
+    if (!['zh', 'bilingual', 'en'].includes(mode)) return;
+    const prevScroll = getScrollPercent();
+    state.langMode = mode;
+    try {
+      localStorage.setItem(STORAGE_LANG, mode);
+    } catch {
+      // Ignore storage errors
+    }
+    if (state.activeBook) {
+      renderChapter(state.activeChapterIndex, prevScroll);
+      renderDrawerContent();
+      const labelMap = { zh: '已切换为纯中文阅读', bilingual: '已切换为中英双语对照', en: '已切换为英文原版' };
+      showToast(labelMap[mode]);
+    }
+  }
+
   function renderChapter(chapterIndex, scrollPct = 0) {
     const chapters = state.chaptersCache.get(state.activeBook.id) || [];
     const safeIdx = Math.max(1, Math.min(chapters.length, chapterIndex));
@@ -397,16 +445,44 @@
 
     state.activeChapterIndex = chapter.chapter_index;
     state.selectedParagraphText = '';
-    chapterHeading.textContent = chapter.title;
 
-    const paragraphs = chapter.content
-      .split(/\n\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean);
+    const bilingual = isChapterBilingual(chapter);
+    updateLangControls(bilingual);
 
-    chapterBody.innerHTML = paragraphs
-      .map((p, idx) => `<p data-para-idx="${idx}">${esc(p).replace(/\n/g, '<br/>')}</p>`)
-      .join('');
+    if (bilingual && state.langMode === 'en') {
+      chapterHeading.textContent = chapter.title_en || chapter.title;
+      const enParas = chapter.pairs
+        ? chapter.pairs.map((pair) => pair.en)
+        : (chapter.content_en || chapter.content).split(/\n\n+/).map((p) => p.trim()).filter(Boolean);
+      chapterBody.innerHTML = enParas
+        .map((p, idx) => `<p data-para-idx="${idx}">${esc(p).replace(/\n/g, '<br/>')}</p>`)
+        .join('');
+    } else if (bilingual && state.langMode === 'bilingual' && chapter.pairs) {
+      chapterHeading.textContent = chapter.title;
+      const subEn = chapter.title_en
+        ? `<div class="chapter-subtitle-en">${esc(chapter.title_en)}</div>`
+        : '';
+      chapterBody.innerHTML =
+        subEn +
+        chapter.pairs
+          .map(
+            (pair, idx) => `
+          <div class="bilingual-block" data-para-idx="${idx}">
+            <p class="bilingual-zh">${esc(pair.zh).replace(/\n/g, '<br/>')}</p>
+            <p class="bilingual-en">${esc(pair.en).replace(/\n/g, '<br/>')}</p>
+          </div>
+        `
+          )
+          .join('');
+    } else {
+      chapterHeading.textContent = chapter.title;
+      const zhParas = bilingual && chapter.pairs
+        ? chapter.pairs.map((pair) => pair.zh)
+        : chapter.content.split(/\n\n+/).map((p) => p.trim()).filter(Boolean);
+      chapterBody.innerHTML = zhParas
+        .map((p, idx) => `<p data-para-idx="${idx}">${esc(p).replace(/\n/g, '<br/>')}</p>`)
+        .join('');
+    }
 
     chapterIndicator.textContent = `${chapter.chapter_index} / ${chapters.length}`;
     prevChapterBtn.disabled = chapter.chapter_index <= 1;
@@ -539,14 +615,15 @@
 
     if (state.drawerTab === 'chapters') {
       drawerContent.innerHTML = chapters
-        .map(
-          (ch) => `
+        .map((ch) => {
+          const displayTitle = isChapterBilingual(ch) && state.langMode === 'en' && ch.title_en ? ch.title_en : ch.title;
+          return `
           <button class="toc-item ${ch.chapter_index === state.activeChapterIndex ? 'current' : ''}" data-go-chapter="${ch.chapter_index}" type="button">
-            <span>${esc(ch.title)}</span>
+            <span>${esc(displayTitle)}</span>
             <span>${ch.chapter_index === state.activeChapterIndex ? '当前' : ''}</span>
           </button>
-        `
-        )
+        `;
+        })
         .join('');
     } else {
       if (!bookBms.length) {
@@ -666,12 +743,23 @@
   });
 
   chapterBody.addEventListener('click', (e) => {
-    const p = e.target.closest('p');
-    if (!p) return;
-    chapterBody.querySelectorAll('p.quoted-flash').forEach((el) => el.classList.remove('quoted-flash'));
-    p.classList.add('quoted-flash');
-    state.selectedParagraphText = p.textContent.trim().slice(0, 140);
+    const block = e.target.closest('.bilingual-block') || e.target.closest('p');
+    if (!block) return;
+    chapterBody.querySelectorAll('.quoted-flash').forEach((el) => el.classList.remove('quoted-flash'));
+    block.classList.add('quoted-flash');
+    const zhEl = block.classList.contains('bilingual-block') ? block.querySelector('.bilingual-zh') : block;
+    state.selectedParagraphText = (zhEl || block).textContent.trim().slice(0, 140);
     showToast('已选中该段，点右上角 🔖 可摘录存书签');
+  });
+
+  langModeBtn.addEventListener('click', () => {
+    const idx = LANG_CYCLE.indexOf(state.langMode);
+    const next = LANG_CYCLE[(idx + 1) % LANG_CYCLE.length];
+    setLangMode(next);
+  });
+
+  langPills.forEach((btn) => {
+    btn.addEventListener('click', () => setLangMode(btn.dataset.setLang));
   });
 
   addBookmarkBtn.addEventListener('click', openBookmarkModal);
