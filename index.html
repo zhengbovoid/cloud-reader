@@ -44,7 +44,10 @@
           <h2>云端书架</h2>
           <span id="book-count-meta" class="muted-text">加载中…</span>
         </div>
-        <button id="refresh-cloud-btn" class="ghost-btn" type="button">↻ 同步云端</button>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="open-upload-btn" class="ghost-btn" type="button" style="border-color:var(--accent);color:var(--accent);">+ 导入TXT</button>
+          <button id="refresh-cloud-btn" class="ghost-btn" type="button">↻ 同步</button>
+        </div>
       </div>
 
       <!-- Books Grid -->
@@ -60,7 +63,7 @@
       <section id="all-bookmarks-list" class="bookmarks-list"></section>
 
       <footer class="shelf-footer">
-        由 <strong>GitHub Pages</strong> + <strong>Supabase Postgres &amp; RLS</strong> 驱动 · 不同设备输入相同昵称即可实时同步
+        由 <strong>GitHub Pages</strong> + <strong>Supabase Storage（正文文件）&amp; Postgres（进度/书签）</strong> 驱动
       </footer>
     </main>
   </div>
@@ -171,6 +174,28 @@
           <button class="theme-pill" data-set-theme="sepia" type="button">护眼</button>
           <button class="theme-pill" data-set-theme="night" type="button">夜间</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Upload TXT Book Modal -->
+  <div id="upload-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="upload-modal-title">导入 .txt 书本到 Supabase Storage</h3>
+        <button id="close-upload-modal" class="close-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <p class="modal-desc">正文以文件形式存入 <strong>Supabase Storage（1 GB 免费）</strong>，支持 UTF-8 / GBK 中文编码，自动按「第X章/回」切分章节。</p>
+      <label class="field-label" for="txt-file-input">选择 .txt 文件（最大 8 MB）</label>
+      <input id="txt-file-input" class="text-input" type="file" accept=".txt,text/plain" />
+      <div id="txt-parse-info" class="bm-location-meta hidden" style="margin-top:10px;"></div>
+      <label class="field-label" for="upload-title-input">书名</label>
+      <input id="upload-title-input" class="text-input" type="text" maxlength="60" placeholder="选择文件后自动填充" />
+      <label class="field-label" for="upload-author-input">作者（可选）</label>
+      <input id="upload-author-input" class="text-input" type="text" maxlength="40" placeholder="例如：佚名" />
+      <div class="modal-footer-btns">
+        <button id="cancel-upload-btn" class="secondary-btn" type="button">取消</button>
+        <button id="confirm-upload-btn" class="primary-btn" type="button" disabled>上传到 Storage</button>
       </div>
     </div>
   </div>

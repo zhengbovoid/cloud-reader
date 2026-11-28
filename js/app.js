@@ -14,7 +14,8 @@
     activeChapterIndex: 1,
     drawerTab: 'chapters',
     selectedParagraphText: '',
-    isRestoringScroll: false
+    isRestoringScroll: false,
+    parsedUploadChapters: null
   };
 
   // DOM references
@@ -73,6 +74,16 @@
   const fontIncBtn = document.getElementById('font-inc-btn');
   const fontSizeVal = document.getElementById('font-size-val');
   const themePills = Array.from(document.querySelectorAll('[data-set-theme]'));
+
+  const openUploadBtn = document.getElementById('open-upload-btn');
+  const uploadModal = document.getElementById('upload-modal');
+  const closeUploadModalBtn = document.getElementById('close-upload-modal');
+  const cancelUploadBtn = document.getElementById('cancel-upload-btn');
+  const confirmUploadBtn = document.getElementById('confirm-upload-btn');
+  const txtFileInput = document.getElementById('txt-file-input');
+  const txtParseInfo = document.getElementById('txt-parse-info');
+  const uploadTitleInput = document.getElementById('upload-title-input');
+  const uploadAuthorInput = document.getElementById('upload-author-input');
 
   const toastEl = document.getElementById('toast');
   let toastTimer = null;
@@ -204,12 +215,14 @@
     if (!state.reader) return;
     setSyncState('loading', '同步 Supabase 中…');
     try {
-      const [progressRows, bookmarks, readers] = await Promise.all([
+      const [books, progressRows, bookmarks, readers] = await Promise.all([
+        DB.listBooks(),
         DB.listMyProgress(),
         DB.listMyBookmarks(),
         DB.listReaders()
       ]);
 
+      state.books = books || [];
       state.progressMap.clear();
       (progressRows || []).forEach((row) => {
         state.progressMap.set(row.book_id, row);
@@ -358,7 +371,7 @@
     try {
       let chapters = state.chaptersCache.get(book.id);
       if (!chapters) {
-        chapters = await DB.listChapters(book.id);
+        chapters = await DB.loadBookChapters(book);
         state.chaptersCache.set(book.id, chapters || []);
       }
 
@@ -705,8 +718,166 @@
     });
   });
 
+  // ==================== TXT Book Parser & Storage Upload ====================
+  function decodeTextBuffer(buf) {
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    } catch {
+      try {
+        return new TextDecoder('gb18030').decode(buf);
+      } catch {
+        return new TextDecoder('utf-8').decode(buf);
+      }
+    }
+  }
+
+  function parseTxtIntoChapters(rawText) {
+    const normalized = rawText.replace(/\r\n?/g, '\n').trim();
+    if (!normalized) return [];
+
+    const headingRe = /^[ \t\u3000]*((?:第[零一二三四五六七八九十百千万两0-9]+[章节回卷篇集部][^\n]{0,40})|(?:Chapter\s+\d+[^\n]{0,40})|(?:卷[零一二三四五六七八九十百0-9]+[^\n]{0,30}))[ \t\u3000]*$/gim;
+    const matches = [];
+    let m;
+    while ((m = headingRe.exec(normalized)) !== null) {
+      matches.push({ title: m[1].trim(), index: m.index, end: headingRe.lastIndex });
+    }
+
+    const chapters = [];
+    if (matches.length >= 2) {
+      // Optional preface before first chapter
+      const preface = normalized.slice(0, matches[0].index).trim();
+      if (preface.length >= 60) {
+        chapters.push({ chapter_index: 1, title: '序言 / 引子', content: preface });
+      }
+      for (let i = 0; i < matches.length; i++) {
+        const start = matches[i].end;
+        const end = i + 1 < matches.length ? matches[i + 1].index : normalized.length;
+        const body = normalized.slice(start, end).trim();
+        if (!body) continue;
+        chapters.push({
+          chapter_index: chapters.length + 1,
+          title: matches[i].title,
+          content: body
+        });
+      }
+    }
+
+    // Fallback: split into clean ~2500-char sections by paragraph
+    if (chapters.length === 0) {
+      const paras = normalized.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+      let chunk = [];
+      let len = 0;
+      for (const p of paras) {
+        chunk.push(p);
+        len += p.length;
+        if (len >= 2500) {
+          chapters.push({
+            chapter_index: chapters.length + 1,
+            title: `第 ${chapters.length + 1} 节`,
+            content: chunk.join('\n\n')
+          });
+          chunk = [];
+          len = 0;
+        }
+      }
+      if (chunk.length > 0) {
+        chapters.push({
+          chapter_index: chapters.length + 1,
+          title: `第 ${chapters.length + 1} 节`,
+          content: chunk.join('\n\n')
+        });
+      }
+    }
+    return chapters;
+  }
+
+  function resetUploadModal() {
+    state.parsedUploadChapters = null;
+    txtFileInput.value = '';
+    uploadTitleInput.value = '';
+    uploadAuthorInput.value = '';
+    txtParseInfo.classList.add('hidden');
+    txtParseInfo.textContent = '';
+    confirmUploadBtn.disabled = true;
+    confirmUploadBtn.textContent = '上传到 Storage';
+  }
+
+  openUploadBtn.addEventListener('click', () => {
+    if (!state.reader) {
+      openUserModal();
+      return;
+    }
+    resetUploadModal();
+    uploadModal.classList.remove('hidden');
+  });
+
+  closeUploadModalBtn.addEventListener('click', () => uploadModal.classList.add('hidden'));
+  cancelUploadBtn.addEventListener('click', () => uploadModal.classList.add('hidden'));
+
+  txtFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) {
+      resetUploadModal();
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      showToast('文件超过 8 MB，请拆分后再上传');
+      resetUploadModal();
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const text = decodeTextBuffer(buf);
+      const chapters = parseTxtIntoChapters(text);
+      if (!chapters.length) {
+        showToast('文件内容为空，无法解析');
+        return;
+      }
+      state.parsedUploadChapters = chapters;
+      const baseName = file.name.replace(/\.txt$/i, '').trim();
+      if (!uploadTitleInput.value) uploadTitleInput.value = baseName.slice(0, 60);
+      const totalChars = chapters.reduce((acc, c) => acc + c.content.length, 0);
+      txtParseInfo.textContent = `已解析 ${chapters.length} 章 · 约 ${(totalChars / 10000).toFixed(1)} 万字（${(file.size / 1024).toFixed(0)} KB）`;
+      txtParseInfo.classList.remove('hidden');
+      confirmUploadBtn.disabled = false;
+    } catch (err) {
+      showToast(`读取文件失败：${err.message}`);
+    }
+  });
+
+  confirmUploadBtn.addEventListener('click', async () => {
+    if (!state.reader || !state.parsedUploadChapters) return;
+    const title = uploadTitleInput.value.trim();
+    if (!title) {
+      showToast('请先填写书名');
+      return;
+    }
+    confirmUploadBtn.disabled = true;
+    confirmUploadBtn.textContent = '上传到 Storage 中…';
+    try {
+      const created = await DB.uploadBookFile({
+        readerKey: state.reader.reader_key,
+        title,
+        author: uploadAuthorInput.value.trim() || state.reader.nickname + ' 分享',
+        category: '云端导入',
+        chapters: state.parsedUploadChapters
+      });
+      if (created) {
+        state.chaptersCache.set(created.id, state.parsedUploadChapters);
+        state.books.push(created);
+        renderShelf();
+      }
+      uploadModal.classList.add('hidden');
+      showToast(`《${title}》已上传至 Supabase Storage！`);
+    } catch (err) {
+      showToast(`上传失败：${err.message}`);
+      confirmUploadBtn.disabled = false;
+      confirmUploadBtn.textContent = '上传到 Storage';
+    }
+  });
+
   // Close modals on backdrop click
-  [userModal, bookmarkModal, tocModal, appearanceModal].forEach((modal) => {
+  [userModal, bookmarkModal, tocModal, appearanceModal, uploadModal].forEach((modal) => {
     modal.addEventListener('click', (e) => {
       if (e.target === modal) {
         if (modal === userModal && !state.reader) return;

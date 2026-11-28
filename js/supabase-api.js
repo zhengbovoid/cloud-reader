@@ -39,16 +39,74 @@ window.CLOUD_DB = (function () {
     return text ? JSON.parse(text) : null;
   }
 
+  const COVER_GRADIENTS = [
+    'linear-gradient(145deg, #8E1E1A 0%, #52100E 100%)',
+    'linear-gradient(145deg, #1E5D46 0%, #0F3527 100%)',
+    'linear-gradient(145deg, #254E85 0%, #162E52 100%)',
+    'linear-gradient(145deg, #7A5421 0%, #4A300F 100%)',
+    'linear-gradient(145deg, #5B3778 0%, #311B45 100%)',
+    'linear-gradient(145deg, #275E6B 0%, #14363E 100%)'
+  ];
+
   return {
     toReaderKey,
     setReaderKey,
 
     async listBooks() {
-      return request('books?select=id,slug,title,author,category,cover_gradient,summary,chapter_count,sort_order&order=sort_order.asc');
+      return request('books?select=id,slug,title,author,category,cover_gradient,summary,chapter_count,storage_path,uploaded_by,sort_order&order=sort_order.asc,id.desc');
     },
 
-    async listChapters(bookId) {
-      return request(`chapters?select=id,book_id,chapter_index,title,content&book_id=eq.${bookId}&order=chapter_index.asc`);
+    async loadBookChapters(book) {
+      if (book.storage_path) {
+        const res = await fetch(`${SUPABASE_URL}/storage/v1/object/public/books/${book.storage_path}`);
+        if (!res.ok) {
+          throw new Error(`Storage 读取失败 (${res.status})`);
+        }
+        const data = await res.json();
+        return data.chapters || [];
+      }
+      return request(`chapters?select=id,book_id,chapter_index,title,content&book_id=eq.${book.id}&order=chapter_index.asc`);
+    },
+
+    async uploadBookFile({ readerKey, title, author, category, summary, chapters }) {
+      const slug = `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const storagePath = `uploads/${slug}.json`;
+      const filePayload = JSON.stringify({ slug, title, author, chapters });
+
+      const uploadRes = await fetch(`${SUPABASE_URL}/storage/v1/object/books/${storagePath}`, {
+        method: 'POST',
+        headers: {
+          apikey: PUBLISHABLE_KEY,
+          'Content-Type': 'application/json',
+          'x-upsert': 'true',
+          'x-reader-key': readerKey
+        },
+        body: filePayload
+      });
+
+      if (!uploadRes.ok) {
+        const errText = await uploadRes.text().catch(() => '');
+        throw new Error(`上传至 Storage 失败 (${uploadRes.status}): ${errText}`);
+      }
+
+      const gradient = COVER_GRADIENTS[Math.floor(Math.random() * COVER_GRADIENTS.length)];
+      const rows = await request('books', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: {
+          slug,
+          title: title.trim(),
+          author: (author || '佚名').trim(),
+          category: (category || '用户上传').trim(),
+          cover_gradient: gradient,
+          summary: (summary || `共 ${chapters.length} 章，存储于 Supabase File Storage。`).trim(),
+          chapter_count: chapters.length,
+          storage_path: storagePath,
+          uploaded_by: readerKey,
+          sort_order: 100
+        }
+      });
+      return rows && rows[0] ? rows[0] : null;
     },
 
     async listReaders() {
