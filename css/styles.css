@@ -556,6 +556,14 @@ body {
   color: var(--ink-secondary);
 }
 
+/* 文白对照：原文用正文样式，白话译文小一号、次要色 */
+.bilingual-bh {
+  margin: 0;
+  font-size: calc(var(--reader-font-size) * 0.86);
+  line-height: 1.7;
+  color: var(--ink-secondary);
+}
+
 .chapter-subtitle-en {
   font-family: Georgia, "Times New Roman", serif;
   font-size: 15px;

@@ -2,6 +2,15 @@
   const DB = window.CLOUD_DB;
   const STORAGE_NICK = 'cloud_reader_nickname_v1';
   const STORAGE_LANG = 'cloud_reader_lang_mode_v1';
+  const STORAGE_LANG_LZH = 'cloud_reader_lang_mode_lzh_v1'; // 文言书单独记忆：原文 / 对照 / 白话
+  const PILL_LABELS = {
+    default: { zh: '中文', bilingual: '双语', en: '英文' },
+    lzh: { zh: '白话', bilingual: '对照', en: '原文' }
+  };
+  const TOAST_LABELS = {
+    default: { zh: '已切换为纯中文阅读', bilingual: '已切换为中英双语对照', en: '已切换为英文原版' },
+    lzh: { zh: '已切换为白话译文', bilingual: '已切换为文白对照', en: '已切换为文言原文' }
+  };
   const LANG_LABELS = { zh: '中文', bilingual: '双语', en: 'EN' };
   const LANG_CYCLE = ['zh', 'bilingual', 'en'];
   const AVATAR_COLORS = ['#A63226', '#1F5499', '#1E7A48', '#7C5324', '#6D3591', '#2B6E7D'];
@@ -16,18 +25,19 @@
     activeBook: null,
     activeChapterIndex: 1,
     langMode: loadLangMode(), // 'zh' | 'bilingual' | 'en'
+    langModeLzh: loadLangMode(STORAGE_LANG_LZH, 'bilingual'), // 文言书：zh=白话, bilingual=对照, en=原文
     drawerTab: 'chapters',
     selectedParagraphText: '',
     isRestoringScroll: false,
     parsedUploadChapters: null
   };
 
-  function loadLangMode() {
+  function loadLangMode(key = STORAGE_LANG, fallback = 'zh') {
     try {
-      const v = localStorage.getItem(STORAGE_LANG);
-      return ['zh', 'bilingual', 'en'].includes(v) ? v : 'zh';
+      const v = localStorage.getItem(key);
+      return ['zh', 'bilingual', 'en'].includes(v) ? v : fallback;
     } catch {
-      return 'zh';
+      return fallback;
     }
   }
 
@@ -410,11 +420,42 @@
     return Boolean(chapter && (Array.isArray(chapter.pairs) && chapter.pairs.length > 0 || chapter.content_en));
   }
 
-  function updateLangControls(isBilingual) {
+  // 文言 ↔ 白话 书：pairs[i].en 存文言原文，pairs[i].zh 存白话译文
+  function isClassicalChapter(chapter) {
+    return Boolean(chapter && chapter.source_lang === 'lzh');
+  }
+
+  function getModeFor(chapter) {
+    return isClassicalChapter(chapter) ? state.langModeLzh : state.langMode;
+  }
+
+  function getActiveChapter() {
+    if (!state.activeBook) return null;
+    const chapters = state.chaptersCache.get(state.activeBook.id) || [];
+    return chapters.find((c) => c.chapter_index === state.activeChapterIndex) || chapters[0] || null;
+  }
+
+  // 句群级 pairs 在单语模式下按原自然段（para）合并，避免段落被切碎
+  function pairsToParas(pairs, key) {
+    if (!pairs.some((p) => Number.isInteger(p.para))) return pairs.map((p) => p[key]);
+    const out = [];
+    let lastPara = null;
+    pairs.forEach((p) => {
+      if (p.para === lastPara && out.length) out[out.length - 1] += p[key];
+      else out.push(p[key]);
+      lastPara = p.para;
+    });
+    return out;
+  }
+
+  function updateLangControls(isBilingual, classical = false) {
     langSettingRow.classList.toggle('hidden', !isBilingual);
     if (isBilingual) {
+      const labels = PILL_LABELS[classical ? 'lzh' : 'default'];
+      const mode = classical ? state.langModeLzh : state.langMode;
       langPills.forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.setLang === state.langMode);
+        btn.textContent = labels[btn.dataset.setLang] || btn.textContent;
+        btn.classList.toggle('active', btn.dataset.setLang === mode);
       });
     }
   }
@@ -422,17 +463,18 @@
   function setLangMode(mode) {
     if (!['zh', 'bilingual', 'en'].includes(mode)) return;
     const prevScroll = getScrollPercent();
-    state.langMode = mode;
+    const classical = isClassicalChapter(getActiveChapter());
+    if (classical) state.langModeLzh = mode;
+    else state.langMode = mode;
     try {
-      localStorage.setItem(STORAGE_LANG, mode);
+      localStorage.setItem(classical ? STORAGE_LANG_LZH : STORAGE_LANG, mode);
     } catch {
       // Ignore storage errors
     }
     if (state.activeBook) {
       renderChapter(state.activeChapterIndex, prevScroll);
       renderDrawerContent();
-      const labelMap = { zh: '已切换为纯中文阅读', bilingual: '已切换为中英双语对照', en: '已切换为英文原版' };
-      showToast(labelMap[mode]);
+      showToast(TOAST_LABELS[classical ? 'lzh' : 'default'][mode]);
     }
   }
 
@@ -446,17 +488,32 @@
     state.selectedParagraphText = '';
 
     const bilingual = isChapterBilingual(chapter);
-    updateLangControls(bilingual);
+    const classical = isClassicalChapter(chapter);
+    const mode = getModeFor(chapter);
+    updateLangControls(bilingual, classical);
 
-    if (bilingual && state.langMode === 'en') {
+    if (bilingual && mode === 'en') {
       chapterHeading.textContent = chapter.title_en || chapter.title;
       const enParas = chapter.pairs
-        ? chapter.pairs.map((pair) => pair.en)
+        ? pairsToParas(chapter.pairs, 'en')
         : (chapter.content_en || chapter.content).split(/\n\n+/).map((p) => p.trim()).filter(Boolean);
       chapterBody.innerHTML = enParas
         .map((p, idx) => `<p data-para-idx="${idx}">${esc(p).replace(/\n/g, '<br/>')}</p>`)
         .join('');
-    } else if (bilingual && state.langMode === 'bilingual' && chapter.pairs) {
+    } else if (bilingual && mode === 'bilingual' && chapter.pairs && classical) {
+      // 文白对照：原文在上（正文字号），白话在下（小一号、次要色）
+      chapterHeading.textContent = chapter.title;
+      chapterBody.innerHTML = chapter.pairs
+        .map(
+          (pair, idx) => `
+          <div class="bilingual-block classical" data-para-idx="${idx}">
+            <p class="bilingual-zh">${esc(pair.en).replace(/\n/g, '<br/>')}</p>
+            <p class="bilingual-bh">${esc(pair.zh).replace(/\n/g, '<br/>')}</p>
+          </div>
+        `
+        )
+        .join('');
+    } else if (bilingual && mode === 'bilingual' && chapter.pairs) {
       chapterHeading.textContent = chapter.title;
       const subEn = chapter.title_en
         ? `<div class="chapter-subtitle-en">${esc(chapter.title_en)}</div>`
@@ -476,7 +533,7 @@
     } else {
       chapterHeading.textContent = chapter.title;
       const zhParas = bilingual && chapter.pairs
-        ? chapter.pairs.map((pair) => pair.zh)
+        ? pairsToParas(chapter.pairs, 'zh')
         : chapter.content.split(/\n\n+/).map((p) => p.trim()).filter(Boolean);
       chapterBody.innerHTML = zhParas
         .map((p, idx) => `<p data-para-idx="${idx}">${esc(p).replace(/\n/g, '<br/>')}</p>`)
@@ -617,7 +674,7 @@
     if (state.drawerTab === 'chapters') {
       drawerContent.innerHTML = chapters
         .map((ch) => {
-          const displayTitle = isChapterBilingual(ch) && state.langMode === 'en' && ch.title_en ? ch.title_en : ch.title;
+          const displayTitle = isChapterBilingual(ch) && getModeFor(ch) === 'en' && ch.title_en ? ch.title_en : ch.title;
           return `
           <button class="toc-item ${ch.chapter_index === state.activeChapterIndex ? 'current' : ''}" data-go-chapter="${ch.chapter_index}" type="button">
             <span>${esc(displayTitle)}</span>

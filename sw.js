@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cloud-reader-v5';
+const CACHE_NAME = 'cloud-reader-v6';
 const ASSETS = [
   './',
   './index.html',
