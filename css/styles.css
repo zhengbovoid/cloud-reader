@@ -346,15 +346,45 @@ body {
   flex: 1;
 }
 
+.book-summary-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  flex: 1;
+}
+
 .book-summary {
   margin: 0;
   font-size: 12.5px;
+  line-height: 1.55;
   color: var(--ink-secondary);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  flex: 1;
+  cursor: pointer;
+}
+
+.book-summary-wrap.expanded .book-summary {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.summary-toggle-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent, #8b5a2b);
+  cursor: pointer;
+}
+
+.summary-toggle-btn:hover {
+  text-decoration: underline;
 }
 
 .book-progress-row {

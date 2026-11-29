@@ -346,7 +346,10 @@
                 </div>
               </div>
               <div class="book-card-body">
-                <p class="book-summary">${esc(book.summary)}</p>
+                <div class="book-summary-wrap">
+                  <p class="book-summary" data-toggle-summary>${esc(book.summary)}</p>
+                  <button class="summary-toggle-btn" data-toggle-summary type="button">展开简介 ▾</button>
+                </div>
                 <div class="book-progress-row">
                   <span>${statusLabel}</span>
                   <span>${bmCount > 0 ? `🔖 ${bmCount}` : ''}</span>
@@ -759,6 +762,17 @@
   });
 
   booksGrid.addEventListener('click', (e) => {
+    const toggleEl = e.target.closest('[data-toggle-summary]');
+    if (toggleEl) {
+      e.stopPropagation();
+      const wrap = toggleEl.closest('.book-summary-wrap');
+      if (wrap) {
+        const expanded = wrap.classList.toggle('expanded');
+        const btn = wrap.querySelector('.summary-toggle-btn');
+        if (btn) btn.textContent = expanded ? '收起 ▴' : '展开简介 ▾';
+      }
+      return;
+    }
     const card = e.target.closest('[data-open-book]');
     if (card) openBook(Number(card.dataset.openBook));
   });
