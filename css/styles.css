@@ -73,7 +73,7 @@ body {
 }
 
 .header-inner {
-  max-width: 680px;
+  max-width: 1180px;
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -174,7 +174,7 @@ body {
 }
 
 .shelf-main {
-  max-width: 680px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 18px 16px calc(32px + var(--safe-bottom));
 }
@@ -229,6 +229,20 @@ body {
 @media (max-width: 390px) {
   .books-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 680px) {
+  .books-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (min-width: 980px) {
+  .books-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
   }
 }
 
