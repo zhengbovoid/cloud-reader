@@ -250,46 +250,92 @@ body {
 
 .book-cover {
   position: relative;
-  padding: 18px 15px 16px;
+  padding: 14px 14px 14px;
   color: #fdf8ee;
   min-height: 126px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow: hidden;
+}
+
+.book-cover.has-art {
+  aspect-ratio: 3 / 4;
+  min-height: 205px;
+}
+
+.book-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  transition: transform 0.35s ease;
+}
+
+.book-card:hover .book-cover-img {
+  transform: scale(1.04);
+}
+
+.book-cover-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    rgba(16, 12, 8, 0.24) 0%,
+    rgba(16, 12, 8, 0.04) 38%,
+    rgba(16, 12, 8, 0.56) 72%,
+    rgba(12, 9, 6, 0.86) 100%
+  );
+  pointer-events: none;
 }
 
 .book-cover::before {
   content: "";
   position: absolute;
-  left: 10px;
+  left: 9px;
   top: 0;
   bottom: 0;
   width: 2px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.18);
+  z-index: 2;
 }
 
 .book-cat-pill {
+  position: relative;
+  z-index: 2;
   align-self: flex-start;
   font-size: 10.5px;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(4px);
+  background: rgba(18, 14, 10, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.book-cover-info {
+  position: relative;
+  z-index: 2;
 }
 
 .book-cover-title {
   font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   font-size: 18px;
   font-weight: 700;
-  line-height: 1.3;
-  margin-top: 10px;
+  line-height: 1.28;
+  margin-top: 8px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
 .book-cover-author {
   font-size: 12px;
-  opacity: 0.82;
-  margin-top: 4px;
+  opacity: 0.9;
+  margin-top: 3px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
 }
 
 .book-card-body {

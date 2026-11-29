@@ -329,11 +329,18 @@
             ? `第 ${prog.chapter_index}/${book.chapter_count} 章 · ${pct}%`
             : `共 ${book.chapter_count} 章 · 未开始`;
 
+          const hasStaticCover = Boolean(book.slug && !book.uploaded_by);
+          const coverImgHtml = hasStaticCover
+            ? `<img class="book-cover-img" src="./covers/${esc(book.slug)}.jpg" alt="${esc(book.title)}" loading="lazy" decoding="async" onerror="this.remove()" />`
+            : '';
+
           return `
             <article class="book-card" data-open-book="${book.id}">
-              <div class="book-cover" style="background:${esc(book.cover_gradient)};">
+              <div class="book-cover${hasStaticCover ? ' has-art' : ''}" style="background:${esc(book.cover_gradient)};">
+                ${coverImgHtml}
+                <div class="book-cover-scrim"></div>
                 <span class="book-cat-pill">${esc(book.category)}</span>
-                <div>
+                <div class="book-cover-info">
                   <div class="book-cover-title">${esc(book.title)}</div>
                   <div class="book-cover-author">${esc(book.author)}</div>
                 </div>
