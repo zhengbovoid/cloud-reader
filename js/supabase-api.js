@@ -68,6 +68,15 @@ window.CLOUD_DB = (function () {
       return request(`chapters?select=id,book_id,chapter_index,title,content&book_id=eq.${book.id}&order=chapter_index.asc`);
     },
 
+    async loadChapterPart(partPath) {
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/public/books/${partPath}`);
+      if (!res.ok) {
+        throw new Error(`分卷加载失败 (${res.status})`);
+      }
+      const data = await res.json();
+      return data.chapters || [];
+    },
+
     async uploadBookFile({ readerKey, title, author, category, summary, chapters }) {
       const slug = `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const storagePath = `uploads/${slug}.json`;

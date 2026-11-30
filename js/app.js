@@ -494,6 +494,32 @@
     const chapter = chapters.find((c) => c.chapter_index === safeIdx) || chapters[0];
     if (!chapter) return;
 
+    // Lazy-load chunked part for large books (e.g. 294-volume Zizhi Tongjian)
+    if (chapter.part && !chapter.pairs && !chapter.content) {
+      const targetBookId = state.activeBook.id;
+      const partPath = chapter.part;
+      chapterHeading.textContent = chapter.title;
+      chapterBody.innerHTML = '<p style="text-align:center;opacity:0.6;padding:48px 0;">正在按需加载本卷内容…</p>';
+      readerSyncBadge.textContent = '加载分卷中…';
+      DB.loadChapterPart(partPath)
+        .then((loaded) => {
+          const map = new Map(loaded.map((c) => [c.chapter_index, c]));
+          const list = state.chaptersCache.get(targetBookId) || [];
+          for (let i = 0; i < list.length; i++) {
+            const full = map.get(list[i].chapter_index);
+            if (full) list[i] = full;
+          }
+          if (state.activeBook && state.activeBook.id === targetBookId) {
+            readerSyncBadge.textContent = '云端同步已开启';
+            renderChapter(safeIdx, scrollPct);
+          }
+        })
+        .catch((err) => {
+          showToast(`分卷加载失败：${err.message}`);
+        });
+      return;
+    }
+
     state.activeChapterIndex = chapter.chapter_index;
     state.selectedParagraphText = '';
 
