@@ -482,9 +482,12 @@
       // Ignore storage errors
     }
     if (state.activeBook) {
+      const wasSpeaking = typeof tts !== 'undefined' && tts.active && !tts.paused;
+      if (typeof stopTts === 'function') stopTts();
       renderChapter(state.activeChapterIndex, prevScroll);
       renderDrawerContent();
       showToast(TOAST_LABELS[classical ? 'lzh' : 'default'][mode]);
+      if (wasSpeaking && typeof startTtsFromVisible === 'function') startTtsFromVisible();
     }
   }
 
@@ -633,6 +636,7 @@
   }
 
   async function closeReader() {
+    if (typeof stopTts === 'function') stopTts();
     clearTimeout(scrollSaveTimer);
     if (state.activeBook) {
       await saveCurrentProgress(false);
@@ -824,6 +828,7 @@
   drawerContent.addEventListener('click', (e) => {
     const chBtn = e.target.closest('[data-go-chapter]');
     if (chBtn) {
+      stopTts();
       const idx = Number(chBtn.dataset.goChapter);
       tocModal.classList.add('hidden');
       renderChapter(idx, 0);
@@ -837,12 +842,14 @@
 
   prevChapterBtn.addEventListener('click', () => {
     if (!state.activeBook) return;
+    stopTts();
     renderChapter(state.activeChapterIndex - 1, 0);
     saveCurrentProgress(false);
   });
 
   nextChapterBtn.addEventListener('click', () => {
     if (!state.activeBook) return;
+    stopTts();
     renderChapter(state.activeChapterIndex + 1, 0);
     saveCurrentProgress(false);
   });
@@ -1084,6 +1091,324 @@
       saveCurrentProgress(true);
     } else if (document.visibilityState === 'visible' && state.reader && !state.activeBook) {
       syncMyCloudData();
+    }
+  });
+
+  // ==================== TTS Audio Reader (Web Speech API) ====================
+  const STORAGE_TTS_RATE = 'cloud_reader_tts_rate_v1';
+  const TTS_RATES = [0.8, 1.0, 1.2, 1.5];
+  const ttsToggleBtn = document.getElementById('tts-toggle-btn');
+  const ttsBar = document.getElementById('tts-bar');
+  const ttsPrevBtn = document.getElementById('tts-prev-btn');
+  const ttsPlayBtn = document.getElementById('tts-play-btn');
+  const ttsNextBtn = document.getElementById('tts-next-btn');
+  const ttsRateBtn = document.getElementById('tts-rate-btn');
+  const ttsCloseBtn = document.getElementById('tts-close-btn');
+
+  let savedRate = 1.0;
+  try {
+    const r = parseFloat(localStorage.getItem(STORAGE_TTS_RATE));
+    if (TTS_RATES.includes(r)) savedRate = r;
+  } catch {}
+
+  const tts = {
+    active: false,
+    paused: false,
+    paraIdx: 0,
+    chunkIdx: 0,
+    chunks: [],
+    rate: savedRate,
+    token: 0,
+    wakeLock: null
+  };
+
+  function releaseTtsWakeLock() {
+    if (tts.wakeLock) {
+      tts.wakeLock.release().catch(() => {});
+      tts.wakeLock = null;
+    }
+  }
+
+  async function requestTtsWakeLock() {
+    if (tts.wakeLock || !('wakeLock' in navigator)) return;
+    try {
+      tts.wakeLock = await navigator.wakeLock.request('screen');
+      tts.wakeLock.addEventListener('release', () => { tts.wakeLock = null; });
+    } catch {}
+  }
+
+  function getTtsParaElements() {
+    return Array.from(chapterBody.querySelectorAll('[data-para-idx]'));
+  }
+
+  function extractSpeakText(el) {
+    if (!el) return '';
+    // In wenbai bilingual mode, read the vernacular (.bilingual-bh); in en-zh bilingual, read Chinese (.bilingual-zh)
+    if (el.classList.contains('classical')) {
+      const bh = el.querySelector('.bilingual-bh');
+      if (bh) return bh.textContent.trim();
+    }
+    const zh = el.querySelector('.bilingual-zh');
+    if (zh) return zh.textContent.trim();
+    return el.textContent.trim();
+  }
+
+  function detectSpeakLang(text) {
+    const ch = getActiveChapter();
+    const mode = ch ? getModeFor(ch) : 'zh';
+    if (mode === 'en' && !isClassicalChapter(ch)) return 'en-US';
+    // Fallback heuristic: if text has almost no CJK chars, use en-US
+    const cjk = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+    return cjk >= 3 ? 'zh-CN' : 'en-US';
+  }
+
+  function pickVoice(lang) {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    const prefix = lang.toLowerCase().slice(0, 2);
+    const matching = voices.filter((v) => (v.lang || '').toLowerCase().startsWith(prefix));
+    if (!matching.length) return null;
+    if (prefix === 'zh') {
+      const preferred = matching.find((v) => /tingting|xiaoxiao|yunxi|meijia|sinji|zh[-_]cn/i.test(v.name + ' ' + v.lang));
+      return preferred || matching[0];
+    }
+    return matching.find((v) => /samantha|alex|google us/i.test(v.name)) || matching[0];
+  }
+
+  function splitIntoChunks(text, maxLen = 150) {
+    const clean = (text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    if (clean.length <= maxLen) return [clean];
+    const parts = clean.split(/(?<=[。！？；!?;\n])/);
+    const out = [];
+    let buf = '';
+    for (const p of parts) {
+      if (!p.trim()) continue;
+      if (buf && buf.length + p.length > maxLen) {
+        out.push(buf.trim());
+        buf = p;
+      } else {
+        buf += p;
+      }
+    }
+    if (buf.trim()) out.push(buf.trim());
+    return out;
+  }
+
+  function clearTtsHighlight() {
+    chapterBody.querySelectorAll('.tts-speaking').forEach((el) => el.classList.remove('tts-speaking'));
+  }
+
+  function updateTtsUI() {
+    ttsToggleBtn.classList.toggle('active', tts.active);
+    ttsBar.classList.toggle('hidden', !tts.active);
+    ttsPlayBtn.textContent = tts.paused ? '▶ 继续' : '⏸ 暂停';
+    ttsRateBtn.textContent = `${tts.rate.toFixed(1)}x`;
+  }
+
+  function stopTts() {
+    tts.token++;
+    tts.active = false;
+    tts.paused = false;
+    tts.chunks = [];
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+    clearTtsHighlight();
+    releaseTtsWakeLock();
+    updateTtsUI();
+  }
+
+  function speakCurrentChunk() {
+    if (!tts.active || tts.paused) return;
+    const paras = getTtsParaElements();
+    if (!paras.length) {
+      stopTts();
+      return;
+    }
+
+    if (tts.paraIdx >= paras.length) {
+      // Auto-advance to next chapter!
+      const chapters = state.activeBook ? (state.chaptersCache.get(state.activeBook.id) || []) : [];
+      if (state.activeChapterIndex < chapters.length) {
+        const nextIdx = state.activeChapterIndex + 1;
+        renderChapter(nextIdx, 0);
+        saveCurrentProgress(false);
+        // Wait briefly in case the next chapter is lazy-loaded
+        const myToken = tts.token;
+        const waitAndStart = (tries = 0) => {
+          if (!tts.active || tts.paused || tts.token !== myToken) return;
+          const nextParas = getTtsParaElements();
+          if (nextParas.length > 0) {
+            tts.paraIdx = 0;
+            tts.chunkIdx = 0;
+            tts.chunks = [];
+            speakCurrentChunk();
+          } else if (tries < 25) {
+            setTimeout(() => waitAndStart(tries + 1), 250);
+          } else {
+            stopTts();
+          }
+        };
+        setTimeout(() => waitAndStart(0), 220);
+      } else {
+        showToast('全书朗读完毕');
+        stopTts();
+      }
+      return;
+    }
+
+    const el = paras[tts.paraIdx];
+    if (!tts.chunks.length) {
+      const text = extractSpeakText(el);
+      tts.chunks = splitIntoChunks(text);
+      tts.chunkIdx = 0;
+    }
+    if (!tts.chunks.length || tts.chunkIdx >= tts.chunks.length) {
+      tts.paraIdx++;
+      tts.chunks = [];
+      tts.chunkIdx = 0;
+      speakCurrentChunk();
+      return;
+    }
+
+    clearTtsHighlight();
+    el.classList.add('tts-speaking');
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    const chunkText = tts.chunks[tts.chunkIdx];
+    const lang = detectSpeakLang(chunkText);
+    const myToken = ++tts.token;
+
+    try { window.speechSynthesis.cancel(); } catch {}
+    const utter = new SpeechSynthesisUtterance(chunkText);
+    utter.lang = lang;
+    utter.rate = tts.rate;
+    const voice = pickVoice(lang);
+    if (voice) utter.voice = voice;
+
+    utter.onend = () => {
+      if (!tts.active || tts.paused || tts.token !== myToken) return;
+      tts.chunkIdx++;
+      if (tts.chunkIdx >= tts.chunks.length) {
+        tts.paraIdx++;
+        tts.chunks = [];
+        tts.chunkIdx = 0;
+      }
+      speakCurrentChunk();
+    };
+
+    utter.onerror = (ev) => {
+      if (!tts.active || tts.paused || tts.token !== myToken) return;
+      if (ev && (ev.error === 'interrupted' || ev.error === 'canceled')) return;
+      tts.paraIdx++;
+      tts.chunks = [];
+      tts.chunkIdx = 0;
+      speakCurrentChunk();
+    };
+
+    window.speechSynthesis.speak(utter);
+  }
+
+  function findFirstVisibleParaIdx() {
+    const paras = getTtsParaElements();
+    const rect = readerScroll.getBoundingClientRect();
+    const topLine = rect.top + 36;
+    for (let i = 0; i < paras.length; i++) {
+      const r = paras[i].getBoundingClientRect();
+      if (r.bottom > topLine) return i;
+    }
+    return 0;
+  }
+
+  function startTtsAt(idx) {
+    if (!('speechSynthesis' in window)) {
+      showToast('当前浏览器不支持语音朗读');
+      return;
+    }
+    const paras = getTtsParaElements();
+    if (!paras.length) {
+      showToast('正文尚未加载完成');
+      return;
+    }
+    tts.active = true;
+    tts.paused = false;
+    tts.paraIdx = Math.max(0, Math.min(paras.length - 1, idx));
+    tts.chunks = [];
+    tts.chunkIdx = 0;
+    requestTtsWakeLock();
+    updateTtsUI();
+    speakCurrentChunk();
+  }
+
+  function startTtsFromVisible() {
+    startTtsAt(findFirstVisibleParaIdx());
+  }
+
+  ttsToggleBtn.addEventListener('click', () => {
+    if (tts.active) {
+      stopTts();
+      showToast('已停止朗读');
+    } else {
+      startTtsFromVisible();
+    }
+  });
+
+  ttsPlayBtn.addEventListener('click', () => {
+    if (!tts.active) return;
+    if (tts.paused) {
+      tts.paused = false;
+      requestTtsWakeLock();
+      updateTtsUI();
+      speakCurrentChunk();
+    } else {
+      tts.paused = true;
+      tts.token++;
+      try { window.speechSynthesis.cancel(); } catch {}
+      releaseTtsWakeLock();
+      updateTtsUI();
+    }
+  });
+
+  ttsPrevBtn.addEventListener('click', () => {
+    if (!tts.active) return;
+    startTtsAt(Math.max(0, tts.paraIdx - 1));
+  });
+
+  ttsNextBtn.addEventListener('click', () => {
+    if (!tts.active) return;
+    const paras = getTtsParaElements();
+    if (tts.paraIdx + 1 < paras.length) startTtsAt(tts.paraIdx + 1);
+  });
+
+  ttsRateBtn.addEventListener('click', () => {
+    const idx = TTS_RATES.indexOf(tts.rate);
+    tts.rate = TTS_RATES[(idx + 1) % TTS_RATES.length];
+    try { localStorage.setItem(STORAGE_TTS_RATE, String(tts.rate)); } catch {}
+    updateTtsUI();
+    showToast(`朗读语速 ${tts.rate.toFixed(1)}x`);
+    if (tts.active && !tts.paused) speakCurrentChunk();
+  });
+
+  ttsCloseBtn.addEventListener('click', () => {
+    stopTts();
+    showToast('已停止朗读');
+  });
+
+  // Tap any paragraph while TTS bar is active to jump reading right there!
+  chapterBody.addEventListener('click', (e) => {
+    if (!tts.active) return;
+    const paraEl = e.target.closest('[data-para-idx]');
+    if (paraEl) {
+      const idx = Number(paraEl.dataset.paraIdx);
+      if (!Number.isNaN(idx)) startTtsAt(idx);
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch {}
     }
   });
 

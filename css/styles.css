@@ -1045,3 +1045,83 @@ body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
   white-space: nowrap;
 }
+
+/* ==================== TTS Audio Reader ==================== */
+.reader-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tts-trigger-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.tts-bar {
+  flex-shrink: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 10px 14px calc(10px + var(--safe-bottom));
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.08);
+  z-index: 25;
+}
+
+.tts-bar-inner {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tts-controls,
+.tts-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tts-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  transition: transform 0.08s ease, background 0.15s ease;
+}
+
+.tts-btn:active {
+  transform: scale(0.95);
+}
+
+.tts-btn.primary {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  min-width: 92px;
+}
+
+.chapter-body .tts-speaking {
+  background: rgba(196, 69, 54, 0.11);
+  border-radius: 10px;
+  padding: 6px 10px;
+  margin-left: -10px;
+  margin-right: -10px;
+  transition: background 0.2s ease;
+}
+
+body[data-theme="night"] .chapter-body .tts-speaking {
+  background: rgba(212, 148, 42, 0.18);
+}

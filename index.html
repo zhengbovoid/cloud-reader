@@ -73,7 +73,10 @@
     <header class="reader-topbar">
       <button id="back-shelf-btn" class="reader-icon-btn" type="button" aria-label="返回书架">← 书架</button>
       <div id="reader-book-title" class="reader-book-title"></div>
-      <button id="reader-menu-btn" class="reader-icon-btn menu-btn" type="button" aria-label="阅读菜单" title="阅读菜单">☰</button>
+      <div class="reader-top-actions">
+        <button id="tts-toggle-btn" class="reader-icon-btn tts-trigger-btn" type="button" aria-label="语音朗读" title="语音朗读">🔊 朗读</button>
+        <button id="reader-menu-btn" class="reader-icon-btn menu-btn" type="button" aria-label="阅读菜单" title="阅读菜单">☰</button>
+      </div>
     </header>
 
     <div class="reading-progress-track">
@@ -90,6 +93,20 @@
           <button id="next-chapter-btn" class="nav-chapter-btn primary" type="button">下一章 →</button>
         </div>
       </article>
+    </div>
+
+    <div id="tts-bar" class="tts-bar hidden" role="region" aria-label="语音朗读控制条">
+      <div class="tts-bar-inner">
+        <div class="tts-controls">
+          <button id="tts-prev-btn" class="tts-btn" type="button" aria-label="上一段" title="上一段">⏮</button>
+          <button id="tts-play-btn" class="tts-btn primary" type="button" aria-label="暂停或继续">⏸ 暂停</button>
+          <button id="tts-next-btn" class="tts-btn" type="button" aria-label="下一段" title="下一段">⏭</button>
+        </div>
+        <div class="tts-meta-actions">
+          <button id="tts-rate-btn" class="tts-btn" type="button" title="切换语速">1.0x</button>
+          <button id="tts-close-btn" class="tts-btn" type="button" aria-label="停止朗读" title="停止朗读">✕</button>
+        </div>
+      </div>
     </div>
   </div>
 
