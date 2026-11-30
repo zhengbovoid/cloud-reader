@@ -314,13 +314,113 @@
     return Math.max(1, Math.min(100, Math.round(chRatio * 100)));
   }
 
+  const continueReadingWrap = document.getElementById('continue-reading-wrap');
+  const shelfSearchInput = document.getElementById('shelf-search-input');
+  const shelfCatPills = document.getElementById('shelf-cat-pills');
+  const tocSearchWrap = document.getElementById('toc-search-wrap');
+  const tocSearchInput = document.getElementById('toc-search-input');
+
+  const SHELF_CATEGORIES = [
+    { id: 'all', label: '全部' },
+    { id: 'classics4', label: '四大名著', match: (b) => /四大名著/.test(b.category || '') },
+    { id: 'history', label: '史学文白', match: (b) => /史学|文白/.test(b.category || '') },
+    { id: 'health', label: '养生经典', match: (b) => /养生/.test(b.category || '') },
+    { id: 'bilingual', label: '中英双语', match: (b) => /中英双语/.test(b.category || '') },
+    { id: 'uploads', label: '云端导入', match: (b) => Boolean(b.uploaded_by) }
+  ];
+
+  let shelfCategory = 'all';
+  let shelfQuery = '';
+  let tocQuery = '';
+
+  function renderContinueReading() {
+    if (!continueReadingWrap) return;
+    let latestBook = null;
+    let latestProg = null;
+    let latestTs = -1;
+
+    for (const book of state.books) {
+      const prog = state.progressMap.get(book.id);
+      if (!prog) continue;
+      const ts = prog.updated_at ? Date.parse(prog.updated_at) || 0 : 0;
+      if (ts >= latestTs) {
+        latestTs = ts;
+        latestBook = book;
+        latestProg = prog;
+      }
+    }
+
+    if (!latestBook || !latestProg) {
+      continueReadingWrap.classList.add('hidden');
+      continueReadingWrap.innerHTML = '';
+      return;
+    }
+
+    const pct = computeOverallPercent(latestBook, latestProg);
+    const hasStaticCover = Boolean(latestBook.slug && !latestBook.uploaded_by);
+    const thumbImg = hasStaticCover
+      ? `<img src="./covers/${esc(latestBook.slug)}.jpg" alt="" onerror="this.remove()" />`
+      : '';
+    const timeStr = latestProg.updated_at ? ` · ${formatTime(latestProg.updated_at)}` : '';
+
+    continueReadingWrap.classList.remove('hidden');
+    continueReadingWrap.innerHTML = `
+      <div class="continue-card" data-open-book="${latestBook.id}">
+        <div class="continue-thumb" style="background:${esc(latestBook.cover_gradient)};">${thumbImg}</div>
+        <div class="continue-info">
+          <span class="continue-kicker">继续上次阅读</span>
+          <div class="continue-title">${esc(latestBook.title)}</div>
+          <div class="continue-meta">第 ${latestProg.chapter_index} / ${latestBook.chapter_count} 章 · ${pct}%${timeStr}</div>
+          <div class="mini-progress-bar" style="margin-top:2px;">
+            <div class="mini-progress-fill" style="width:${pct}%;"></div>
+          </div>
+        </div>
+        <span class="continue-cta">继续 →</span>
+      </div>
+    `;
+  }
+
+  function renderShelfCatPills() {
+    if (!shelfCatPills) return;
+    const hasUploads = state.books.some((b) => Boolean(b.uploaded_by));
+    const cats = SHELF_CATEGORIES.filter((c) => c.id !== 'uploads' || hasUploads);
+    shelfCatPills.innerHTML = cats
+      .map(
+        (c) =>
+          `<button class="shelf-cat-pill${shelfCategory === c.id ? ' active' : ''}" data-shelf-cat="${c.id}" type="button">${esc(c.label)}</button>`
+      )
+      .join('');
+  }
+
+  function getFilteredBooks() {
+    const catObj = SHELF_CATEGORIES.find((c) => c.id === shelfCategory);
+    const q = shelfQuery.trim().toLowerCase();
+    return state.books.filter((book) => {
+      if (catObj && catObj.match && !catObj.match(book)) return false;
+      if (q) {
+        const hay = `${book.title || ''} ${book.author || ''} ${book.category || ''} ${book.summary || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
   function renderShelf() {
-    bookCountMeta.textContent = `共 ${state.books.length} 本云端藏书`;
+    renderContinueReading();
+    renderShelfCatPills();
+
+    const filtered = getFilteredBooks();
+    bookCountMeta.textContent =
+      filtered.length === state.books.length
+        ? `共 ${state.books.length} 本云端藏书`
+        : `显示 ${filtered.length} / ${state.books.length} 本`;
 
     if (!state.books.length) {
       booksGrid.innerHTML = '<div class="empty-box" style="grid-column:1/-1;">正在从 Supabase 加载书目…</div>';
+    } else if (!filtered.length) {
+      booksGrid.innerHTML = '<div class="empty-box" style="grid-column:1/-1;">没有找到匹配的书籍，试试换个分类或关键词吧。</div>';
     } else {
-      booksGrid.innerHTML = state.books
+      booksGrid.innerHTML = filtered
         .map((book) => {
           const prog = state.progressMap.get(book.id);
           const pct = computeOverallPercent(book, prog);
@@ -399,6 +499,8 @@
     if (!book) return;
 
     state.activeBook = book;
+    tocQuery = '';
+    if (tocSearchInput) tocSearchInput.value = '';
     readerBookTitle.textContent = book.title;
     readerSyncBadge.textContent = '加载章节中…';
     document.body.style.overflow = 'hidden';
@@ -712,18 +814,34 @@
     });
 
     if (state.drawerTab === 'chapters') {
-      drawerContent.innerHTML = chapters
-        .map((ch) => {
-          const displayTitle = isChapterBilingual(ch) && getModeFor(ch) === 'en' && ch.title_en ? ch.title_en : ch.title;
-          return `
-          <button class="toc-item ${ch.chapter_index === state.activeChapterIndex ? 'current' : ''}" data-go-chapter="${ch.chapter_index}" type="button">
-            <span>${esc(displayTitle)}</span>
-            <span>${ch.chapter_index === state.activeChapterIndex ? '当前' : ''}</span>
-          </button>
-        `;
-        })
-        .join('');
+      if (tocSearchWrap) tocSearchWrap.classList.remove('hidden');
+      const q = tocQuery.trim().toLowerCase();
+      const matched = chapters.filter((ch) => {
+        if (!q) return true;
+        const hay = `${ch.chapter_index} ${ch.title || ''} ${ch.title_en || ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+      if (!matched.length) {
+        drawerContent.innerHTML = '<div class="empty-box">未找到匹配的章节或卷名。</div>';
+      } else {
+        drawerContent.innerHTML = matched
+          .map((ch) => {
+            const displayTitle = isChapterBilingual(ch) && getModeFor(ch) === 'en' && ch.title_en ? ch.title_en : ch.title;
+            return `
+            <button class="toc-item ${ch.chapter_index === state.activeChapterIndex ? 'current' : ''}" data-go-chapter="${ch.chapter_index}" type="button">
+              <span>${esc(displayTitle)}</span>
+              <span>${ch.chapter_index === state.activeChapterIndex ? '当前' : ''}</span>
+            </button>
+          `;
+          })
+          .join('');
+        if (!q) {
+          const curEl = drawerContent.querySelector('.toc-item.current');
+          if (curEl) setTimeout(() => curEl.scrollIntoView({ block: 'center' }), 20);
+        }
+      }
     } else {
+      if (tocSearchWrap) tocSearchWrap.classList.add('hidden');
       if (!bookBms.length) {
         drawerContent.innerHTML = '<div class="empty-box">本书还没有书签，阅读时点顶部 🔖 即可添加。</div>';
       } else {
@@ -790,6 +908,36 @@
     await syncMyCloudData();
     showToast('已从 Supabase 拉取最新进度与书签');
   });
+
+  if (continueReadingWrap) {
+    continueReadingWrap.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-open-book]');
+      if (card) openBook(Number(card.dataset.openBook));
+    });
+  }
+
+  if (shelfCatPills) {
+    shelfCatPills.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-shelf-cat]');
+      if (!btn) return;
+      shelfCategory = btn.dataset.shelfCat;
+      renderShelf();
+    });
+  }
+
+  if (shelfSearchInput) {
+    shelfSearchInput.addEventListener('input', () => {
+      shelfQuery = shelfSearchInput.value;
+      renderShelf();
+    });
+  }
+
+  if (tocSearchInput) {
+    tocSearchInput.addEventListener('input', () => {
+      tocQuery = tocSearchInput.value;
+      renderDrawerContent();
+    });
+  }
 
   booksGrid.addEventListener('click', (e) => {
     const toggleEl = e.target.closest('[data-toggle-summary]');

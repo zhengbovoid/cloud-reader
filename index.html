@@ -38,6 +38,9 @@
     </header>
 
     <main class="shelf-main">
+      <!-- Continue Reading Hero Card -->
+      <section id="continue-reading-wrap" class="continue-reading-wrap hidden" aria-label="继续上次阅读"></section>
+
       <!-- Quick action / status banner -->
       <div class="toolbar-row">
         <div class="section-heading">
@@ -48,6 +51,15 @@
           <button id="open-upload-btn" class="ghost-btn" type="button" style="border-color:var(--accent);color:var(--accent);">+ 导入TXT</button>
           <button id="refresh-cloud-btn" class="ghost-btn" type="button">↻ 同步</button>
         </div>
+      </div>
+
+      <!-- Shelf Search & Category Filter -->
+      <div class="shelf-filter-bar">
+        <div class="shelf-search-wrap">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input id="shelf-search-input" class="shelf-search-input" type="search" placeholder="搜书名、作者或关键词…" autocomplete="off" />
+        </div>
+        <div id="shelf-cat-pills" class="shelf-cat-pills" role="tablist" aria-label="书架分类"></div>
       </div>
 
       <!-- Books Grid -->
@@ -159,6 +171,10 @@
       <div class="segmented-tabs">
         <button class="seg-tab active" data-drawer-tab="chapters" type="button">章节目录</button>
         <button class="seg-tab" data-drawer-tab="bookmarks" type="button">本书书签 (<span id="drawer-bm-count">0</span>)</button>
+      </div>
+      <div id="toc-search-wrap" class="toc-search-wrap">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input id="toc-search-input" class="shelf-search-input" type="search" placeholder="搜章节名、卷名或序号（如：赤壁、黛玉、100）…" autocomplete="off" />
       </div>
       <div id="drawer-content" class="drawer-content"></div>
     </div>
